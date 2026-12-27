@@ -11,8 +11,12 @@ android {
         applicationId = "com.ringsizer"
         minSdk = 24
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0.0"
+        // versionCode/versionName track the GitHub release tag number
+        // (workflow publishes tag v<run_number>), so the in-app updater
+        // can compare the latest release against the installed build.
+        // Bump both to the next run number on every push.
+        versionCode = 3
+        versionName = "3"
     }
 
     buildTypes {

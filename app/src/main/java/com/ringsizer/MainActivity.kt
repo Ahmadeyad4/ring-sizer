@@ -3,14 +3,20 @@ package com.ringsizer
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
+import org.json.JSONObject
 import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.Locale
 
 class MainActivity : Activity() {
@@ -27,10 +33,24 @@ class MainActivity : Activity() {
     private lateinit var coinDiameterRow: LinearLayout
     private lateinit var coinDiameterText: TextView
 
+    private lateinit var currentVersionText: TextView
+    private lateinit var updateStatusText: TextView
+    private lateinit var updateChangelogText: TextView
+    private lateinit var updateProgressBar: ProgressBar
+    private lateinit var checkUpdateButton: Button
+    private lateinit var downloadUpdateButton: Button
+
     private var pxPerMm: Float = 16f
     private var calibrated: Boolean = false
     private var coinDiameterMm: Double = 24.0
     private var syncingSeek = false
+
+    // update state
+    private var latestTag: String? = null
+    private var latestApkUrl: String? = null
+    private var latestApkSize: Long = -1L
+    private var updateBusy = false
+    private var pendingInstall = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -47,6 +67,15 @@ class MainActivity : Activity() {
         calibSeek = findViewById(R.id.calibSeek)
         coinDiameterRow = findViewById(R.id.coinDiameterRow)
         coinDiameterText = findViewById(R.id.coinDiameterText)
+        currentVersionText = findViewById(R.id.currentVersionText)
+        updateStatusText = findViewById(R.id.updateStatusText)
+        updateChangelogText = findViewById(R.id.updateChangelogText)
+        updateProgressBar = findViewById(R.id.updateProgressBar)
+        checkUpdateButton = findViewById(R.id.checkUpdateButton)
+        downloadUpdateButton = findViewById(R.id.downloadUpdateButton)
+        currentVersionText.text = "الإصدار الحالي: v" + installedVersionCode()
+        checkUpdateButton.setOnClickListener { checkForUpdate() }
+        downloadUpdateButton.setOnClickListener { downloadUpdate() }
 
         loadCalibration()
         ringView.pxPerMm = pxPerMm
@@ -111,6 +140,16 @@ class MainActivity : Activity() {
             override fun onStartTrackingTouch(seekBar: SeekBar?) {}
             override fun onStopTrackingTouch(seekBar: SeekBar?) {}
         })
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Back from the "allow installing apps" settings screen:
+        // if the user allowed it, open the installer right away.
+        if (pendingInstall && canInstallPackages()) {
+            pendingInstall = false
+            openInstaller()
+        }
     }
 
     override fun onBackPressed() {
@@ -267,7 +306,224 @@ class MainActivity : Activity() {
         }
     }
 
+    // ---------- in-app updates ----------
+    // Checks GitHub releases for Ahmadeyad4/ring-sizer, downloads the
+    // new RingSizer.apk inside the app and opens the system installer,
+    // so the user never has to visit the GitHub website.
+
+    private fun installedVersionCode(): Long {
+        return try {
+            val info = packageManager.getPackageInfo(packageName, 0)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                info.longVersionCode
+            } else {
+                @Suppress("DEPRECATION")
+                info.versionCode.toLong()
+            }
+        } catch (e: Exception) {
+            0L
+        }
+    }
+
+    private fun setUpdateStatus(text: String) {
+        updateStatusText.text = text
+        updateStatusText.visibility = View.VISIBLE
+    }
+
+    private fun setUpdateBusy(busy: Boolean) {
+        updateBusy = busy
+        checkUpdateButton.isEnabled = !busy
+        downloadUpdateButton.isEnabled = !busy
+    }
+
+    private fun checkForUpdate() {
+        if (updateBusy) return
+        setUpdateBusy(true)
+        downloadUpdateButton.visibility = View.GONE
+        updateChangelogText.visibility = View.GONE
+        updateProgressBar.visibility = View.GONE
+        setUpdateStatus("دا أفحص أكو تحديث جديد…")
+        Thread {
+            try {
+                val conn = (URL(LATEST_RELEASE_API).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 15000
+                    readTimeout = 15000
+                    setRequestProperty("Accept", "application/vnd.github+json")
+                    setRequestProperty("User-Agent", "RingSizer")
+                }
+                if (conn.responseCode != 200) {
+                    throw Exception("HTTP " + conn.responseCode)
+                }
+                val json = conn.inputStream.bufferedReader().use { it.readText() }
+                val release = JSONObject(json)
+                val tag = release.optString("tag_name")
+                val body = release.optString("body").trim()
+                var apkUrl: String? = null
+                var apkSize = -1L
+                val assets = release.optJSONArray("assets")
+                if (assets != null) {
+                    for (i in 0 until assets.length()) {
+                        val asset = assets.getJSONObject(i)
+                        if (asset.optString("name") == "RingSizer.apk") {
+                            apkUrl = asset.optString("browser_download_url")
+                            apkSize = asset.optLong("size", -1L)
+                            break
+                        }
+                    }
+                }
+                val latestNumber = tag.filter { it.isDigit() }.toLongOrNull() ?: 0L
+                val current = installedVersionCode()
+                runOnUiThread {
+                    setUpdateBusy(false)
+                    when {
+                        apkUrl == null ->
+                            setUpdateStatus("ما لكيت ملف التثبيت بالإصدار الأخير، جرّب بعد شوية.")
+                        latestNumber > current -> {
+                            latestTag = tag
+                            latestApkUrl = apkUrl
+                            latestApkSize = apkSize
+                            setUpdateStatus("اكو تحديث جديد: " + tag + " (إصدارك الحالي v" + current + ")")
+                            if (body.isNotEmpty()) {
+                                updateChangelogText.text = body
+                                updateChangelogText.visibility = View.VISIBLE
+                            }
+                            downloadUpdateButton.visibility = View.VISIBLE
+                        }
+                        else ->
+                            setUpdateStatus("أنت على آخر إصدار ✓ (v" + current + ")")
+                    }
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    setUpdateBusy(false)
+                    setUpdateStatus("ما كدرت أفحص التحديث. تأكد أكو إنترنت وجرّب مرة ثانية.")
+                }
+            }
+        }.start()
+    }
+
+    private fun downloadUpdate() {
+        val url = latestApkUrl ?: return
+        if (updateBusy) return
+        setUpdateBusy(true)
+        updateProgressBar.progress = 0
+        updateProgressBar.visibility = View.VISIBLE
+        setUpdateStatus("دا أنزّل التحديث " + (latestTag ?: "") + "… 0٪")
+        Thread {
+            try {
+                val dir = File(cacheDir, "shared").apply { mkdirs() }
+                val tmp = File(dir, "RingSizer-update.apk.part")
+                val dest = File(dir, "RingSizer-update.apk")
+                val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 20000
+                    readTimeout = 30000
+                    instanceFollowRedirects = true
+                    setRequestProperty("User-Agent", "RingSizer")
+                }
+                if (conn.responseCode != 200) {
+                    throw Exception("HTTP " + conn.responseCode)
+                }
+                val total = if (latestApkSize > 0) latestApkSize else conn.contentLengthLong
+                var done = 0L
+                conn.inputStream.use { input ->
+                    tmp.outputStream().use { output ->
+                        val buffer = ByteArray(64 * 1024)
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read < 0) break
+                            output.write(buffer, 0, read)
+                            done += read
+                            if (total > 0) {
+                                val pct = (done * 100 / total).toInt().coerceIn(0, 100)
+                                runOnUiThread {
+                                    updateProgressBar.progress = pct
+                                    setUpdateStatus(
+                                        "دا أنزّل التحديث " + (latestTag ?: "") + "… " + pct + "٪"
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                if (total > 0 && done != total) {
+                    throw Exception("incomplete download")
+                }
+                if (dest.exists()) dest.delete()
+                if (!tmp.renameTo(dest)) {
+                    tmp.copyTo(dest, overwrite = true)
+                    tmp.delete()
+                }
+                runOnUiThread {
+                    setUpdateBusy(false)
+                    updateProgressBar.visibility = View.GONE
+                    setUpdateStatus("نزل التحديث ✓ دا أفتح التثبيت…")
+                    installDownloadedUpdate()
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    setUpdateBusy(false)
+                    updateProgressBar.visibility = View.GONE
+                    setUpdateStatus("ما كمل تحميل التحديث. تأكد أكو إنترنت وجرّب مرة ثانية.")
+                }
+            }
+        }.start()
+    }
+
+    private fun canInstallPackages(): Boolean {
+        return Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+            packageManager.canRequestPackageInstalls()
+    }
+
+    private fun installDownloadedUpdate() {
+        if (canInstallPackages()) {
+            openInstaller()
+            return
+        }
+        // Android needs a one-time allowance for this app to install
+        // packages. Explain, then open that exact settings screen;
+        // onResume continues to the installer once allowed.
+        pendingInstall = true
+        setUpdateStatus(
+            "حتى يثبّت التحديث، اسمح لقياس الخاتم بتثبيت التطبيقات من الشاشة اللي راح تفتح، وبعدها ارجع هنا."
+        )
+        try {
+            val intent = Intent(
+                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:" + packageName)
+            )
+            startActivity(intent)
+        } catch (e: Exception) {
+            pendingInstall = false
+            Toast.makeText(
+                this,
+                "افتح الإعدادات ← التطبيقات ← قياس الخاتم ← تثبيت تطبيقات غير معروفة ← سماح، وبعدها اضغط تحميل التحديث مرة ثانية.",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    private fun openInstaller() {
+        val file = File(File(cacheDir, "shared"), "RingSizer-update.apk")
+        if (!file.exists()) {
+            setUpdateStatus("ملف التحديث ما موجود، اضغط تحميل التحديث مرة ثانية.")
+            downloadUpdateButton.visibility = View.VISIBLE
+            return
+        }
+        try {
+            val uri = Uri.parse("content://com.ringsizer.shareprovider/RingSizer-update.apk")
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(intent)
+        } catch (e: Exception) {
+            Toast.makeText(this, "ما كدرت أفتح التثبيت: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
     companion object {
+        private const val LATEST_RELEASE_API =
+            "https://api.github.com/repos/Ahmadeyad4/ring-sizer/releases/latest"
         private const val PREFS = "ring_sizer"
         private const val KEY_PX_PER_MM = "px_per_mm"
         /** Bank card short side in mm (card is 85.60 x 53.98 mm). */
