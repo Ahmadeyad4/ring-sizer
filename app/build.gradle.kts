@@ -12,20 +12,39 @@ android {
         minSdk = 24
         targetSdk = 34
         // versionCode/versionName track the GitHub release tag number
-        // (workflow publishes tag v<run_number>), so the in-app updater
-        // can compare the latest release against the installed build.
-        // Bump both to the next run number on every push.
-        versionCode = 5
-        versionName = "5"
+        // (workflow publishes tag v<run_number> and passes
+        // -PversionCode=<run_number>), so the in-app updater can
+        // compare the latest release against the installed build.
+        val vc = (findProperty("versionCode") as String?)?.toIntOrNull() ?: 6
+        versionCode = vc
+        versionName = vc.toString()
+    }
+
+    signingConfigs {
+        // Fixed release key: the workflow decrypts the keystore from
+        // signing/release.jks.enc with the KEYSTORE_PASSWORD secret
+        // and passes its path/password via environment variables.
+        // The key itself and its password never live in this repo.
+        // Without those variables (local builds) it falls back to debug.
+        create("releaseKey") {
+            val ksPath = System.getenv("KEYSTORE_PATH")
+            if (!ksPath.isNullOrBlank()) {
+                storeFile = file(ksPath)
+                storePassword = System.getenv("KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("KEY_ALIAS") ?: "ringsizer"
+                keyPassword = System.getenv("KEYSTORE_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
-            // Signed with the debug key in CI so the APK installs directly.
-            // The workflow caches the debug keystore so updates keep the
-            // same signature across builds.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (!System.getenv("KEYSTORE_PATH").isNullOrBlank()) {
+                signingConfigs.getByName("releaseKey")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
     }
     compileOptions {

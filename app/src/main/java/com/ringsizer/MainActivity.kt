@@ -599,9 +599,9 @@ class MainActivity : Activity() {
             .setView(input)
             .setPositiveButton("افتح القياس") { _, _ ->
                 val text = input.text.toString()
-                val fromLink = Regex("[?&]d=([0-9]+(?:\.[0-9]+)?)")
+                val fromLink = Regex("""[?&]d=([0-9]+(?:\.[0-9]+)?)""")
                     .find(text)?.groupValues?.get(1)?.toDoubleOrNull()
-                val fromCode = Regex("[Rr]-?(\d{3})")
+                val fromCode = Regex("""[Rr]-?(\d{3})""")
                     .find(text)?.groupValues?.get(1)?.toDoubleOrNull()?.div(10.0)
                 val d = fromLink ?: fromCode
                 if (d != null && d in RingView.MIN_MM..RingView.MAX_MM) {
