@@ -15,8 +15,8 @@ android {
         // (workflow publishes tag v<run_number>), so the in-app updater
         // can compare the latest release against the installed build.
         // Bump both to the next run number on every push.
-        versionCode = 3
-        versionName = "3"
+        versionCode = 4
+        versionName = "4"
     }
 
     buildTypes {

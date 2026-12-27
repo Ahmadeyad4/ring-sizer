@@ -63,6 +63,8 @@ class RingView @JvmOverloads constructor(
     )
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        // Never let a parent scroll while measuring / pinching.
+        parent?.requestDisallowInterceptTouchEvent(true)
         scaleDetector.onTouchEvent(event)
         return true
     }

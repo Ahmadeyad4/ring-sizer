@@ -1,6 +1,7 @@
 package com.ringsizer
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -8,15 +9,19 @@ import android.os.Bundle
 import android.provider.Settings
 import android.view.View
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 
 class MainActivity : Activity() {
@@ -25,6 +30,9 @@ class MainActivity : Activity() {
     private lateinit var calibView: CalibView
     private lateinit var measurePanel: LinearLayout
     private lateinit var calibPanel: LinearLayout
+    private lateinit var settingsPanel: View
+    private lateinit var savedList: LinearLayout
+    private lateinit var savedEmptyText: TextView
     private lateinit var resultText: TextView
     private lateinit var calibStatusText: TextView
     private lateinit var calibInstructionText: TextView
@@ -60,6 +68,9 @@ class MainActivity : Activity() {
         calibView = findViewById(R.id.calibView)
         measurePanel = findViewById(R.id.measurePanel)
         calibPanel = findViewById(R.id.calibPanel)
+        settingsPanel = findViewById(R.id.settingsPanel)
+        savedList = findViewById(R.id.savedList)
+        savedEmptyText = findViewById(R.id.savedEmptyText)
         resultText = findViewById(R.id.resultText)
         calibStatusText = findViewById(R.id.calibStatusText)
         calibInstructionText = findViewById(R.id.calibInstructionText)
@@ -109,6 +120,9 @@ class MainActivity : Activity() {
             syncDiameterSeek(); updateResult()
         }
 
+        findViewById<Button>(R.id.settingsButton).setOnClickListener { openSettings() }
+        findViewById<Button>(R.id.settingsBackButton).setOnClickListener { closeSettings() }
+        findViewById<Button>(R.id.saveMeasureButton).setOnClickListener { askSaveMeasure() }
         findViewById<Button>(R.id.shareResultButton).setOnClickListener { shareResult() }
         findViewById<Button>(R.id.shareAppButton).setOnClickListener { shareApp() }
         findViewById<Button>(R.id.openCalibButton).setOnClickListener { openCalibration() }
@@ -153,10 +167,125 @@ class MainActivity : Activity() {
     }
 
     override fun onBackPressed() {
-        if (calibPanel.visibility == View.VISIBLE) {
-            closeCalibration()
-        } else {
-            super.onBackPressed()
+        when {
+            calibPanel.visibility == View.VISIBLE -> closeCalibration()
+            settingsPanel.visibility == View.VISIBLE -> closeSettings()
+            else -> super.onBackPressed()
+        }
+    }
+
+    // ---------- settings / saved measurements ----------
+
+    private fun openSettings() {
+        renderSavedList()
+        measurePanel.visibility = View.GONE
+        calibPanel.visibility = View.GONE
+        settingsPanel.visibility = View.VISIBLE
+    }
+
+    private fun closeSettings() {
+        settingsPanel.visibility = View.GONE
+        calibPanel.visibility = View.GONE
+        measurePanel.visibility = View.VISIBLE
+    }
+
+    private fun savedMeasurements(): JSONArray {
+        val raw = getSharedPreferences(PREFS, MODE_PRIVATE)
+            .getString(KEY_SAVED, "[]") ?: "[]"
+        return try { JSONArray(raw) } catch (e: Exception) { JSONArray() }
+    }
+
+    private fun storeSavedMeasurements(list: JSONArray) {
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+            .putString(KEY_SAVED, list.toString()).apply()
+    }
+
+    private fun askSaveMeasure() {
+        val input = EditText(this).apply {
+            hint = "مثال: قياس خاتمي / قياس خاتم زوجتي"
+            setSingleLine(true)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("حفظ القياس")
+            .setMessage(resultString() + "\n\nسمِّ هذا القياس:")
+            .setView(input)
+            .setPositiveButton("حفظ") { _, _ ->
+                val name = input.text.toString().trim()
+                    .ifEmpty { "قياس بدون اسم" }
+                val list = savedMeasurements()
+                list.put(JSONObject().apply {
+                    put("name", name)
+                    put("diameterMm", ringView.diameterMm)
+                    put("time", System.currentTimeMillis())
+                })
+                storeSavedMeasurements(list)
+                Toast.makeText(this, "انحفظ «" + name + "» ✓", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("إلغاء", null)
+            .show()
+    }
+
+    private fun renderSavedList() {
+        savedList.removeAllViews()
+        val list = savedMeasurements()
+        savedEmptyText.visibility = if (list.length() == 0) View.VISIBLE else View.GONE
+        val dateFmt = SimpleDateFormat("yyyy/MM/dd", Locale.US)
+        for (i in 0 until list.length()) {
+            val item = list.optJSONObject(i) ?: continue
+            val name = item.optString("name", "قياس بدون اسم")
+            val d = item.optDouble("diameterMm", 0.0)
+            val date = dateFmt.format(Date(item.optLong("time", 0L)))
+            val info = TextView(this).apply {
+                text = name + "\nالقطر " + fmt(d) + " مم • US " +
+                    RingSizes.formatUs(RingSizes.usNearestHalf(d)) +
+                    " • EU " + RingSizes.euIso(d) + " • " + date
+                textSize = 15f
+                setPadding(24, 16, 24, 16)
+                setBackgroundColor(0xFFFFFFFF.toInt())
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = 8 }
+            }
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+            }
+            val showButton = Button(this).apply {
+                text = "عرض على الدائرة"
+                layoutParams = LinearLayout.LayoutParams(
+                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+                )
+                setOnClickListener {
+                    ringView.diameterMm = d
+                    syncDiameterSeek(); updateResult(); closeSettings()
+                    Toast.makeText(
+                        this@MainActivity, "«" + name + "» على الدائرة",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+            val deleteButton = Button(this).apply {
+                text = "حذف"
+                setOnClickListener {
+                    val current = savedMeasurements()
+                    val kept = JSONArray()
+                    for (j in 0 until current.length()) {
+                        if (j != i) kept.put(current.get(j))
+                    }
+                    storeSavedMeasurements(kept)
+                    renderSavedList()
+                    Toast.makeText(
+                        this@MainActivity, "انحذف «" + name + "»",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+            row.addView(showButton); row.addView(deleteButton)
+            savedList.addView(info); savedList.addView(row)
         }
     }
 
@@ -191,12 +320,14 @@ class MainActivity : Activity() {
 
     private fun openCalibration() {
         measurePanel.visibility = View.GONE
+        settingsPanel.visibility = View.GONE
         calibPanel.visibility = View.VISIBLE
         setCalibMode(CalibView.Mode.CARD)
     }
 
     private fun closeCalibration() {
         calibPanel.visibility = View.GONE
+        settingsPanel.visibility = View.GONE
         measurePanel.visibility = View.VISIBLE
     }
 
@@ -526,6 +657,7 @@ class MainActivity : Activity() {
             "https://api.github.com/repos/Ahmadeyad4/ring-sizer/releases/latest"
         private const val PREFS = "ring_sizer"
         private const val KEY_PX_PER_MM = "px_per_mm"
+        private const val KEY_SAVED = "saved_measurements"
         /** Bank card short side in mm (card is 85.60 x 53.98 mm). */
         private const val CARD_SHORT_MM = 53.98
     }
