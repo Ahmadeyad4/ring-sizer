@@ -49,6 +49,9 @@ class MainActivity : Activity() {
     private lateinit var calibStatusText: TextView
     private lateinit var calibInstructionText: TextView
     private lateinit var diameterSeek: SeekBar
+    private lateinit var lockBar: LinearLayout
+    private lateinit var plusButton: Button
+    private lateinit var minusButton: Button
     private lateinit var calibSeek: SeekBar
     private lateinit var coinDiameterRow: LinearLayout
     private lateinit var coinDiameterText: TextView
@@ -65,6 +68,8 @@ class MainActivity : Activity() {
     private var coinDiameterMm: Double = 24.0
     private var syncingSeek = false
     private var receivedName: String? = null
+    /** True while a received / saved measurement is locked on the circle. */
+    private var measureLocked = false
 
     // update state
     private var latestTag: String? = null
@@ -89,6 +94,9 @@ class MainActivity : Activity() {
         calibStatusText = findViewById(R.id.calibStatusText)
         calibInstructionText = findViewById(R.id.calibInstructionText)
         diameterSeek = findViewById(R.id.diameterSeek)
+        lockBar = findViewById(R.id.lockBar)
+        plusButton = findViewById(R.id.plusButton)
+        minusButton = findViewById(R.id.minusButton)
         calibSeek = findViewById(R.id.calibSeek)
         coinDiameterRow = findViewById(R.id.coinDiameterRow)
         coinDiameterText = findViewById(R.id.coinDiameterText)
@@ -117,6 +125,10 @@ class MainActivity : Activity() {
         diameterSeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
                 if (fromUser && !syncingSeek) {
+                    if (measureLocked) {
+                        syncDiameterSeek() // snap back, locked size never moves
+                        return
+                    }
                     // progress 0..120 -> 12.0..24.0 mm in 0.1 steps
                     ringView.diameterMm = RingView.MIN_MM + progress / 10.0
                     clearReceived()
@@ -127,16 +139,19 @@ class MainActivity : Activity() {
             override fun onStopTrackingTouch(seekBar: SeekBar?) {}
         })
 
-        findViewById<Button>(R.id.plusButton).setOnClickListener {
+        plusButton.setOnClickListener {
+            if (measureLocked) return@setOnClickListener
             ringView.diameterMm += 0.1
             clearReceived()
             syncDiameterSeek(); updateResult()
         }
-        findViewById<Button>(R.id.minusButton).setOnClickListener {
+        minusButton.setOnClickListener {
+            if (measureLocked) return@setOnClickListener
             ringView.diameterMm -= 0.1
             clearReceived()
             syncDiameterSeek(); updateResult()
         }
+        findViewById<Button>(R.id.unlockButton).setOnClickListener { unlockMeasure() }
 
         findViewById<Button>(R.id.settingsButton).setOnClickListener { openSettings() }
         findViewById<Button>(R.id.settingsBackButton).setOnClickListener { closeSettings() }
@@ -294,9 +309,11 @@ class MainActivity : Activity() {
                 )
                 setOnClickListener {
                     ringView.diameterMm = d
+                    receivedName = name
                     syncDiameterSeek(); updateResult(); closeSettings()
+                    lockMeasure()
                     Toast.makeText(
-                        this@MainActivity, "«" + name + "» على الدائرة",
+                        this@MainActivity, "«" + name + "» على الدائرة 🔒 مقفل",
                         Toast.LENGTH_SHORT
                     ).show()
                 }
@@ -579,8 +596,35 @@ class MainActivity : Activity() {
         receivedText.text = "📩 " + title + ": القطر " + fmt(ringView.diameterMm) +
             " مم • US " + RingSizes.formatUs(RingSizes.usNearestHalf(ringView.diameterMm)) +
             " • EU " + RingSizes.euIso(ringView.diameterMm) +
-            "\nالدائرة مضبوطة على القياس. اضغط «حفظ القياس» حتى يبقى عندك."
+            "\nالدائرة مضبوطة على القياس ومقفلة 🔒 ما تتغير باللمس. اضغط «حفظ القياس» حتى يبقى عندك."
         receivedText.visibility = View.VISIBLE
+        lockMeasure()
+    }
+
+    /**
+     * Locks the circle on a received / saved measurement: pinch,
+     * slider, +/- and accidental touches change nothing. Saving and
+     * sharing stay available. Only the explicit unlock button frees it.
+     */
+    private fun lockMeasure() {
+        measureLocked = true
+        ringView.locked = true
+        diameterSeek.isEnabled = false
+        plusButton.isEnabled = false
+        minusButton.isEnabled = false
+        lockBar.visibility = View.VISIBLE
+    }
+
+    /** Deliberate unlock: back to free measuring at the same size. */
+    private fun unlockMeasure() {
+        measureLocked = false
+        ringView.locked = false
+        diameterSeek.isEnabled = true
+        plusButton.isEnabled = true
+        minusButton.isEnabled = true
+        lockBar.visibility = View.GONE
+        clearReceived()
+        Toast.makeText(this, "انفتح القفل 🔓 تكدر تقيس من جديد", Toast.LENGTH_SHORT).show()
     }
 
     private fun clearReceived() {

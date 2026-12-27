@@ -35,6 +35,13 @@ class RingView @JvmOverloads constructor(
 
     var onDiameterChanged: ((Double) -> Unit)? = null
 
+    /**
+     * Locked measurement (received by link/code, or shown from saved):
+     * pinch and any touch must never change the diameter, so an
+     * accidental touch while matching a ring cannot spoil the size.
+     */
+    var locked: Boolean = false
+
     private val circlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 5f
@@ -55,6 +62,7 @@ class RingView @JvmOverloads constructor(
         context,
         object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
             override fun onScale(detector: ScaleGestureDetector): Boolean {
+                if (locked) return true // swallow the pinch, change nothing
                 diameterMm *= detector.scaleFactor.toDouble()
                 onDiameterChanged?.invoke(diameterMm)
                 return true

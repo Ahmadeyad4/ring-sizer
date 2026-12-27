@@ -71,6 +71,38 @@
             android:textStyle="bold"
             android:visibility="gone" />
 
+        <!-- Locked measurement bar: shown when a received / saved
+             measurement is on the circle. Touch, pinch, slider and
+             +/- cannot change it; only the explicit unlock button can. -->
+        <LinearLayout
+            android:id="@+id/lockBar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:background="#E8F0E8"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:padding="8dp"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/lockText"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:text="🔒 قياس مقفل — ما يتغير باللمس"
+                android:textColor="#2E5E2E"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/unlockButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="فتح القفل" />
+        </LinearLayout>
+
         <com.ringsizer.RingView
             android:id="@+id/ringView"
             android:layout_width="match_parent"
