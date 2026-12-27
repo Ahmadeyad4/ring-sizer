@@ -25,16 +25,45 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      # Keep the same debug signing key across builds so new versions
-      # install over old ones without uninstalling.
-      - name: Cache debug keystore
-        uses: actions/cache@v4
-        with:
-          path: ~/.android/debug.keystore
-          key: ring-sizer-debug-keystore
+      # Fixed signing key for every release, so updates install over
+      # the old version. The keystore lives in the repo only in
+      # encrypted form (signing/release.jks.enc); the password is the
+      # KEYSTORE_PASSWORD repository secret and never appears here.
+      # First run generates the key once, encrypts it and commits the
+      # encrypted file back ([skip ci] so it does not retrigger).
+      - name: Prepare fixed signing key
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::error::Missing KEYSTORE_PASSWORD secret. Add it in Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          if [ -f signing/release.jks.enc ]; then
+            openssl enc -d -aes-256-cbc -pbkdf2 -in signing/release.jks.enc -out /tmp/release.jks -pass env:KEYSTORE_PASSWORD
+            echo "Decrypted existing signing key."
+          else
+            keytool -genkeypair -keystore /tmp/release.jks \
+              -storepass "$KEYSTORE_PASSWORD" -keypass "$KEYSTORE_PASSWORD" \
+              -alias ringsizer -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Ring Sizer"
+            mkdir -p signing
+            openssl enc -aes-256-cbc -pbkdf2 -salt -in /tmp/release.jks -out signing/release.jks.enc -pass env:KEYSTORE_PASSWORD
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git add signing/release.jks.enc
+            git commit -m "Add encrypted signing keystore [skip ci]"
+            git push
+            echo "Generated the fixed signing key and committed it encrypted."
+          fi
+          keytool -list -keystore /tmp/release.jks -storepass "$KEYSTORE_PASSWORD" -alias ringsizer | grep -i "SHA256:"
+          echo "KEYSTORE_PATH=/tmp/release.jks" >> "$GITHUB_ENV"
+          echo "KEY_ALIAS=ringsizer" >> "$GITHUB_ENV"
 
       - name: Build release APK
-        run: gradle assembleRelease --no-daemon
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: gradle assembleRelease --no-daemon -PversionCode=${{ github.run_number }}
 
       - name: Rename APK
         run: |
@@ -50,3 +79,4 @@ jobs:
           files: dist/RingSizer.apk
           body: |
             تطبيق قياس الخاتم — نزّل RingSizer.apk وثبّته.
+            مشاركة القياس برابط ورمز وQR، وتوقيع ثابت حتى تثبت التحديثات فوق النسخة القديمة.
