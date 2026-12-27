@@ -56,7 +56,7 @@ jobs:
             git push
             echo "Generated the fixed signing key and committed it encrypted."
           fi
-          keytool -list -keystore /tmp/release.jks -storepass "$KEYSTORE_PASSWORD" -alias ringsizer | grep -i "SHA256:"
+          keytool -list -v -keystore /tmp/release.jks -storepass "$KEYSTORE_PASSWORD" -alias ringsizer | grep -iE "SHA-?256" || true
           echo "KEYSTORE_PATH=/tmp/release.jks" >> "$GITHUB_ENV"
           echo "KEY_ALIAS=ringsizer" >> "$GITHUB_ENV"
 
