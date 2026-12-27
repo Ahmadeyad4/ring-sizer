@@ -15,8 +15,8 @@ android {
         // (workflow publishes tag v<run_number>), so the in-app updater
         // can compare the latest release against the installed build.
         // Bump both to the next run number on every push.
-        versionCode = 4
-        versionName = "4"
+        versionCode = 5
+        versionName = "5"
     }
 
     buildTypes {
@@ -35,4 +35,9 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+}
+
+dependencies {
+    // QR code generation for sharing a measurement (single small library)
+    implementation("com.google.zxing:core:3.5.3")
 }

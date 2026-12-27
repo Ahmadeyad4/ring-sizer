@@ -2,19 +2,30 @@ package com.ringsizer
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Color
 import android.net.Uri
+import android.text.Editable
+import android.text.TextWatcher
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.EncodeHintType
+import com.google.zxing.qrcode.QRCodeWriter
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -34,6 +45,7 @@ class MainActivity : Activity() {
     private lateinit var savedList: LinearLayout
     private lateinit var savedEmptyText: TextView
     private lateinit var resultText: TextView
+    private lateinit var receivedText: TextView
     private lateinit var calibStatusText: TextView
     private lateinit var calibInstructionText: TextView
     private lateinit var diameterSeek: SeekBar
@@ -52,6 +64,7 @@ class MainActivity : Activity() {
     private var calibrated: Boolean = false
     private var coinDiameterMm: Double = 24.0
     private var syncingSeek = false
+    private var receivedName: String? = null
 
     // update state
     private var latestTag: String? = null
@@ -72,6 +85,7 @@ class MainActivity : Activity() {
         savedList = findViewById(R.id.savedList)
         savedEmptyText = findViewById(R.id.savedEmptyText)
         resultText = findViewById(R.id.resultText)
+        receivedText = findViewById(R.id.receivedText)
         calibStatusText = findViewById(R.id.calibStatusText)
         calibInstructionText = findViewById(R.id.calibInstructionText)
         diameterSeek = findViewById(R.id.diameterSeek)
@@ -95,6 +109,7 @@ class MainActivity : Activity() {
         syncDiameterSeek()
 
         ringView.onDiameterChanged = {
+            clearReceived()
             syncDiameterSeek()
             updateResult()
         }
@@ -104,6 +119,7 @@ class MainActivity : Activity() {
                 if (fromUser && !syncingSeek) {
                     // progress 0..120 -> 12.0..24.0 mm in 0.1 steps
                     ringView.diameterMm = RingView.MIN_MM + progress / 10.0
+                    clearReceived()
                     updateResult()
                 }
             }
@@ -113,17 +129,25 @@ class MainActivity : Activity() {
 
         findViewById<Button>(R.id.plusButton).setOnClickListener {
             ringView.diameterMm += 0.1
+            clearReceived()
             syncDiameterSeek(); updateResult()
         }
         findViewById<Button>(R.id.minusButton).setOnClickListener {
             ringView.diameterMm -= 0.1
+            clearReceived()
             syncDiameterSeek(); updateResult()
         }
 
         findViewById<Button>(R.id.settingsButton).setOnClickListener { openSettings() }
         findViewById<Button>(R.id.settingsBackButton).setOnClickListener { closeSettings() }
         findViewById<Button>(R.id.saveMeasureButton).setOnClickListener { askSaveMeasure() }
-        findViewById<Button>(R.id.shareResultButton).setOnClickListener { shareResult() }
+        findViewById<Button>(R.id.shareResultButton).setOnClickListener {
+            shareMeasure(receivedName ?: "", ringView.diameterMm)
+        }
+        findViewById<Button>(R.id.shareMeasureButton).setOnClickListener {
+            shareMeasure(receivedName ?: "", ringView.diameterMm)
+        }
+        findViewById<Button>(R.id.enterCodeButton).setOnClickListener { askEnterCode() }
         findViewById<Button>(R.id.shareAppButton).setOnClickListener { shareApp() }
         findViewById<Button>(R.id.openCalibButton).setOnClickListener { openCalibration() }
         findViewById<Button>(R.id.cancelCalibButton).setOnClickListener { closeCalibration() }
@@ -154,6 +178,14 @@ class MainActivity : Activity() {
             override fun onStartTrackingTouch(seekBar: SeekBar?) {}
             override fun onStopTrackingTouch(seekBar: SeekBar?) {}
         })
+
+        handleMeasureIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleMeasureIntent(intent)
     }
 
     override fun onResume() {
@@ -204,6 +236,7 @@ class MainActivity : Activity() {
         val input = EditText(this).apply {
             hint = "مثال: قياس خاتمي / قياس خاتم زوجتي"
             setSingleLine(true)
+            receivedName?.let { setText(it); setSelection(it.length) }
         }
         AlertDialog.Builder(this)
             .setTitle("حفظ القياس")
@@ -268,6 +301,13 @@ class MainActivity : Activity() {
                     ).show()
                 }
             }
+            val shareButton = Button(this).apply {
+                text = "مشاركة"
+                layoutParams = LinearLayout.LayoutParams(
+                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+                )
+                setOnClickListener { shareMeasure(name, d) }
+            }
             val deleteButton = Button(this).apply {
                 text = "حذف"
                 setOnClickListener {
@@ -284,7 +324,7 @@ class MainActivity : Activity() {
                     ).show()
                 }
             }
-            row.addView(showButton); row.addView(deleteButton)
+            row.addView(showButton); row.addView(shareButton); row.addView(deleteButton)
             savedList.addView(info); savedList.addView(row)
         }
     }
@@ -406,14 +446,175 @@ class MainActivity : Activity() {
 
     private fun fmt(v: Double): String = String.format(Locale.US, "%.1f", v)
 
-    // ---------- sharing ----------
+    // ---------- sharing a measurement ----------
+    // She measures on her phone, taps "مشاركة القياس" and sends the
+    // message (link + short code) by Telegram/WhatsApp. He taps the
+    // link and the app opens here with the circle set to her size,
+    // ready to save under her name and match a new ring against it.
 
-    private fun shareResult() {
-        val intent = Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(Intent.EXTRA_TEXT, "قياس الخاتم 💍\n" + resultString())
+    private fun measureLink(name: String, diameterMm: Double): String {
+        val builder = Uri.Builder()
+            .scheme("ringsizer").authority("measure")
+            .appendQueryParameter("d", fmt(diameterMm))
+        if (name.isNotBlank()) builder.appendQueryParameter("name", name)
+        return builder.build().toString()
+    }
+
+    /** Short manual code, e.g. 17.3 mm -> R-173 */
+    private fun measureCode(diameterMm: Double): String =
+        "R-" + Math.round(diameterMm * 10)
+
+    private fun measureMessage(name: String, diameterMm: Double): String {
+        val title = if (name.isBlank()) "قياس خاتمي" else name
+        return "💍 " + title + "\n" +
+            "القطر الداخلي: " + fmt(diameterMm) + " مم\n" +
+            "المقاس الأمريكي US: " +
+            RingSizes.formatUs(RingSizes.usNearestHalf(diameterMm)) + "\n" +
+            "المقاس الأوروبي EU: " + RingSizes.euIso(diameterMm) + "\n" +
+            "افتح القياس بتطبيق قياس الخاتم:\n" +
+            measureLink(name, diameterMm) + "\n" +
+            "إذا الرابط ما اشتغل، افتح التطبيق واضغط ☰ ثم «إدخال رمز قياس وصلني» واكتب: " +
+            measureCode(diameterMm)
+    }
+
+    private fun qrBitmap(text: String, sizePx: Int): Bitmap? {
+        return try {
+            val hints = mapOf(
+                EncodeHintType.CHARACTER_SET to "UTF-8",
+                EncodeHintType.MARGIN to 1
+            )
+            val matrix = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, sizePx, sizePx, hints)
+            val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+            for (x in 0 until sizePx) {
+                for (y in 0 until sizePx) {
+                    bitmap.setPixel(x, y, if (matrix[x, y]) Color.BLACK else Color.WHITE)
+                }
+            }
+            bitmap
+        } catch (e: Exception) {
+            null
         }
-        startActivity(Intent.createChooser(intent, "مشاركة النتيجة"))
+    }
+
+    private fun shareMeasure(initialName: String, diameterMm: Double) {
+        val density = resources.displayMetrics.density
+        val nameInput = EditText(this).apply {
+            hint = "اسم القياس (مثال: قياس خاتمي)"
+            setSingleLine(true)
+            setText(initialName)
+            setSelection(initialName.length)
+        }
+        val qrImage = ImageView(this).apply {
+            val side = (220 * density).toInt()
+            layoutParams = LinearLayout.LayoutParams(side, side).apply {
+                gravity = android.view.Gravity.CENTER_HORIZONTAL
+                topMargin = (8 * density).toInt()
+            }
+        }
+        val preview = TextView(this).apply {
+            textSize = 14f
+            setPadding(0, (8 * density).toInt(), 0, 0)
+        }
+        fun refresh() {
+            val name = nameInput.text.toString().trim()
+            preview.text = measureMessage(name, diameterMm)
+            qrBitmap(measureLink(name, diameterMm), 512)?.let { qrImage.setImageBitmap(it) }
+        }
+        nameInput.addTextChangedListener(object : TextWatcher {
+            override fun afterTextChanged(s: Editable?) { refresh() }
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+        })
+        refresh()
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val pad = (20 * density).toInt()
+            setPadding(pad, pad / 2, pad, 0)
+            addView(nameInput); addView(qrImage); addView(preview)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("📤 مشاركة القياس")
+            .setView(android.widget.ScrollView(this).apply { addView(box) })
+            .setPositiveButton("مشاركة") { _, _ ->
+                val name = nameInput.text.toString().trim()
+                val intent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, measureMessage(name, diameterMm))
+                }
+                startActivity(Intent.createChooser(intent, "مشاركة القياس"))
+            }
+            .setNeutralButton("نسخ الرسالة") { _, _ ->
+                val name = nameInput.text.toString().trim()
+                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(
+                    ClipData.newPlainText("قياس الخاتم", measureMessage(name, diameterMm))
+                )
+                Toast.makeText(this, "انسخت الرسالة ✓ الصقها بتيليغرام أو واتساب", Toast.LENGTH_LONG).show()
+            }
+            .setNegativeButton("إغلاق", null)
+            .show()
+    }
+
+    /** Opens a received measurement: circle set to her size, ready to save. */
+    private fun applyReceivedMeasure(diameterMm: Double, name: String?) {
+        ringView.diameterMm = diameterMm
+        receivedName = name?.trim()?.ifEmpty { null }
+        syncDiameterSeek(); updateResult()
+        settingsPanel.visibility = View.GONE
+        calibPanel.visibility = View.GONE
+        measurePanel.visibility = View.VISIBLE
+        val title = receivedName ?: "قياس وصلّك"
+        receivedText.text = "📩 " + title + ": القطر " + fmt(ringView.diameterMm) +
+            " مم • US " + RingSizes.formatUs(RingSizes.usNearestHalf(ringView.diameterMm)) +
+            " • EU " + RingSizes.euIso(ringView.diameterMm) +
+            "\nالدائرة مضبوطة على القياس. اضغط «حفظ القياس» حتى يبقى عندك."
+        receivedText.visibility = View.VISIBLE
+    }
+
+    private fun clearReceived() {
+        if (receivedText.visibility == View.VISIBLE) {
+            receivedText.visibility = View.GONE
+            receivedName = null
+        }
+    }
+
+    private fun handleMeasureIntent(intent: Intent?) {
+        val data = intent?.data ?: return
+        if (data.scheme != "ringsizer" || data.host != "measure") return
+        val d = data.getQueryParameter("d")?.toDoubleOrNull() ?: return
+        if (d in RingView.MIN_MM..RingView.MAX_MM) {
+            applyReceivedMeasure(d, data.getQueryParameter("name"))
+        }
+    }
+
+    /** Manual fallback: type/paste the short code (or the whole message). */
+    private fun askEnterCode() {
+        val input = EditText(this).apply {
+            hint = "مثال: R-173"
+            setSingleLine(true)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("إدخال رمز قياس وصلني")
+            .setMessage("اكتب الرمز اللي وصلّك بالرسالة، أو الصق الرسالة كلها هنا:")
+            .setView(input)
+            .setPositiveButton("افتح القياس") { _, _ ->
+                val text = input.text.toString()
+                val fromLink = Regex("[?&]d=([0-9]+(?:\.[0-9]+)?)")
+                    .find(text)?.groupValues?.get(1)?.toDoubleOrNull()
+                val fromCode = Regex("[Rr]-?(\d{3})")
+                    .find(text)?.groupValues?.get(1)?.toDoubleOrNull()?.div(10.0)
+                val d = fromLink ?: fromCode
+                if (d != null && d in RingView.MIN_MM..RingView.MAX_MM) {
+                    applyReceivedMeasure(d, null)
+                } else {
+                    Toast.makeText(
+                        this, "الرمز مو صحيح، تأكد منه وجرّب مرة ثانية",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+            .setNegativeButton("إلغاء", null)
+            .show()
     }
 
     /** Shares the installed APK file itself only — no link, no text. */

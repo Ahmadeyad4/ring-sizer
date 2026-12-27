@@ -58,6 +58,19 @@
             android:textColor="#2E7D9F"
             android:textSize="13sp" />
 
+        <TextView
+            android:id="@+id/receivedText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:background="#FFF3D6"
+            android:gravity="center"
+            android:padding="10dp"
+            android:textColor="#8A5A00"
+            android:textSize="16sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
         <com.ringsizer.RingView
             android:id="@+id/ringView"
             android:layout_width="match_parent"
@@ -104,12 +117,26 @@
             android:padding="12dp"
             android:textSize="17sp" />
 
-        <Button
-            android:id="@+id/saveMeasureButton"
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
-            android:text="💾 حفظ القياس" />
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/saveMeasureButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="💾 حفظ القياس" />
+
+            <Button
+                android:id="@+id/shareMeasureButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="📤 مشاركة القياس" />
+        </LinearLayout>
     </LinearLayout>
 
     <!-- ===== settings panel (behind ☰) ===== -->
@@ -186,7 +213,13 @@
                 android:id="@+id/shareResultButton"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="مشاركة النتيجة" />
+                android:text="📤 مشاركة القياس الحالي" />
+
+            <Button
+                android:id="@+id/enterCodeButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="⌨️ إدخال رمز قياس وصلني" />
 
             <Button
                 android:id="@+id/shareAppButton"
