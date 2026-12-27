@@ -1,0 +1,206 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:layoutDirection="rtl"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="16dp">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:text="💍 قياس الخاتم"
+            android:textColor="#8A5A00"
+            android:textSize="26sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/instructionText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:gravity="center"
+            android:text="حط الخاتم فوق الدائرة، وكبّرها أو صغّرها بقرص إصبعين أو بالمنزلق حتى يطابق خط الدائرة الحافة الداخلية للخاتم بالضبط."
+            android:textSize="15sp" />
+
+        <TextView
+            android:id="@+id/calibStatusText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:gravity="center"
+            android:textColor="#2E7D9F"
+            android:textSize="13sp" />
+
+        <!-- ===== measuring panel ===== -->
+        <LinearLayout
+            android:id="@+id/measurePanel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <com.ringsizer.RingView
+                android:id="@+id/ringView"
+                android:layout_width="match_parent"
+                android:layout_height="320dp"
+                android:layout_marginTop="8dp"
+                android:background="#FFFFFF" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/minusButton"
+                    android:layout_width="56dp"
+                    android:layout_height="wrap_content"
+                    android:text="−"
+                    android:textSize="20sp" />
+
+                <SeekBar
+                    android:id="@+id/diameterSeek"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:max="120" />
+
+                <Button
+                    android:id="@+id/plusButton"
+                    android:layout_width="56dp"
+                    android:layout_height="wrap_content"
+                    android:text="+"
+                    android:textSize="20sp" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/resultText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:background="#FFFFFF"
+                android:gravity="center"
+                android:padding="14dp"
+                android:textSize="18sp" />
+
+            <Button
+                android:id="@+id/shareResultButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:text="مشاركة النتيجة" />
+
+            <Button
+                android:id="@+id/openCalibButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="معايرة الشاشة (بطاقة أو عملة)" />
+
+            <Button
+                android:id="@+id/shareAppButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="مشاركة التطبيق (إرسال APK)" />
+        </LinearLayout>
+
+        <!-- ===== calibration panel ===== -->
+        <LinearLayout
+            android:id="@+id/calibPanel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/calibInstructionText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:textSize="15sp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/cardModeButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="بطاقة بنكية" />
+
+                <Button
+                    android:id="@+id/coinModeButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="عملة معدنية" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/coinDiameterRow"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:visibility="gone">
+
+                <Button
+                    android:id="@+id/coinMinusButton"
+                    android:layout_width="56dp"
+                    android:layout_height="wrap_content"
+                    android:text="−" />
+
+                <TextView
+                    android:id="@+id/coinDiameterText"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    android:textSize="16sp" />
+
+                <Button
+                    android:id="@+id/coinPlusButton"
+                    android:layout_width="56dp"
+                    android:layout_height="wrap_content"
+                    android:text="+" />
+            </LinearLayout>
+
+            <com.ringsizer.CalibView
+                android:id="@+id/calibView"
+                android:layout_width="match_parent"
+                android:layout_height="340dp"
+                android:layout_marginTop="8dp"
+                android:background="#FFFFFF" />
+
+            <SeekBar
+                android:id="@+id/calibSeek"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:max="1000" />
+
+            <Button
+                android:id="@+id/saveCalibButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="حفظ المعايرة" />
+
+            <Button
+                android:id="@+id/cancelCalibButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="إلغاء" />
+        </LinearLayout>
+
+    </LinearLayout>
+</ScrollView>

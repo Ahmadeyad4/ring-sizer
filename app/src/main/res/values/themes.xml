@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.RingSizer" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:colorPrimary">#8A5A00</item>
+        <item name="android:colorAccent">#B8860B</item>
+        <item name="android:windowBackground">#FFF8EC</item>
+        <item name="android:statusBarColor">#8A5A00</item>
+        <item name="android:navigationBarColor">#FFF8EC</item>
+    </style>
+</resources>
