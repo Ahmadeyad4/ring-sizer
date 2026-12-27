@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>قياس الخاتم</title>
+<meta property="og:title" content="💍 قياس خاتم وصلّك">
+<meta property="og:description" content="اضغط الرابط حتى ينفتح القياس بتطبيق قياس الخاتم والدائرة مضبوطة عليه.">
+<style>
+  body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+       background:#f7f1e3;color:#3d2c00;margin:0;padding:24px 16px;
+       display:flex;justify-content:center}
+  .card{background:#fffdf6;border:2px solid #d9b45b;border-radius:18px;
+        max-width:420px;width:100%;padding:24px 20px;text-align:center;
+        box-shadow:0 4px 18px rgba(120,90,0,.15)}
+  h1{font-size:22px;margin:0 0 6px}
+  .name{font-size:18px;color:#8a6d1f;margin:0 0 14px}
+  .rows{font-size:18px;line-height:1.9;margin:0 0 18px}
+  .rows b{color:#6b5200}
+  a.btn{display:block;background:#b8860b;color:#fff;text-decoration:none;
+        font-size:19px;font-weight:700;border-radius:12px;padding:14px;
+        margin:10px 0}
+  a.btn.alt{background:#fff;color:#8a6d1f;border:2px solid #d9b45b}
+  .code{font-size:17px;background:#f3e8c8;border-radius:10px;
+        padding:10px;margin:14px 0 4px}
+  .hint{font-size:14px;color:#7a6a45;line-height:1.7}
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>💍 قياس الخاتم</h1>
+  <p class="name" id="name"></p>
+  <p class="rows" id="rows">جارٍ فتح القياس بالتطبيق…</p>
+  <a class="btn" id="openApp" href="#">افتح القياس بالتطبيق</a>
+  <a class="btn alt" href="https://github.com/Ahmadeyad4/ring-sizer/releases/latest">نزّل تطبيق قياس الخاتم</a>
+  <p class="code" id="code"></p>
+  <p class="hint">إذا التطبيق مثبت عندك وما انفتح وحده، اضغط «افتح القياس بالتطبيق».
+  وإذا بعدك ما مثبّته، نزّله من الزر الثاني، وبعد التثبيت افتح التطبيق
+  واضغط ☰ ثم «إدخال رمز قياس وصلني» واكتب الرمز أعلاه.</p>
+</div>
+<script>
+(function () {
+  var q = new URLSearchParams(location.search);
+  var d = parseFloat(q.get("d"));
+  var name = (q.get("name") || "").trim();
+  var rows = document.getElementById("rows");
+  if (!isFinite(d) || d < 10 || d > 30) {
+    rows.textContent = "هذا الرابط ما بيه قياس صحيح.";
+    document.getElementById("openApp").style.display = "none";
+    document.getElementById("code").style.display = "none";
+    return;
+  }
+  var us = Math.round(((d - 11.63) / 0.812) * 2) / 2;
+  var usText = q.get("us") || ((us % 1 === 0) ? String(us) : us.toFixed(1));
+  var eu = q.get("eu") || Math.round(Math.PI * d);
+  var code = "R-" + Math.round(d * 10);
+  document.getElementById("name").textContent = name || "قياس وصلّك";
+  rows.innerHTML =
+    "القطر الداخلي: <b>" + d.toFixed(1) + " مم</b><br>" +
+    "المقاس الأمريكي US: <b>" + usText + "</b><br>" +
+    "المقاس الأوروبي EU: <b>" + eu + "</b>";
+  document.getElementById("code").textContent = "رمز الإدخال اليدوي: " + code;
+
+  var appLink = "ringsizer://measure?d=" + d.toFixed(1) +
+    (name ? "&name=" + encodeURIComponent(name) : "");
+  // Android intent URL: opens the app if installed, otherwise falls
+  // back to this same page (with stay=1 so it does not loop).
+  var stay = location.origin + location.pathname +
+    "?d=" + d.toFixed(1) +
+    (name ? "&name=" + encodeURIComponent(name) : "") + "&stay=1";
+  var intentUrl = "intent://measure?d=" + d.toFixed(1) +
+    (name ? "&name=" + encodeURIComponent(name) : "") +
+    "#Intent;scheme=ringsizer;package=com.ringsizer;" +
+    "S.browser_fallback_url=" + encodeURIComponent(stay) + ";end";
+  var btn = document.getElementById("openApp");
+  btn.href = /Android/i.test(navigator.userAgent) ? intentUrl : appLink;
+
+  // Try to open the app automatically once; the measurement, the
+  // button and the manual code stay visible if it is not installed.
+  if (/Android/i.test(navigator.userAgent) && !q.get("stay")) {
+    setTimeout(function () { location.href = intentUrl; }, 700);
+  }
+})();
+</script>
+</body>
+</html>

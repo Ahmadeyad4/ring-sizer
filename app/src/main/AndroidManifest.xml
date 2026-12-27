@@ -30,6 +30,19 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="ringsizer" android:host="measure" />
             </intent-filter>
+            <!-- Tappable https version shared in Telegram/WhatsApp:
+                 https://ahmadeyad4.github.io/ring-sizer/measure.html?d=17.3
+                 Claimed here so tapping it can open the app directly;
+                 without the app, the Pages page shows the measurement
+                 and forwards to the ringsizer:// link above. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https"
+                    android:host="ahmadeyad4.github.io"
+                    android:pathPrefix="/ring-sizer/measure.html" />
+            </intent-filter>
         </activity>
 
         <provider

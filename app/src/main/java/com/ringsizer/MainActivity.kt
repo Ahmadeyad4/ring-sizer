@@ -453,9 +453,21 @@ class MainActivity : Activity() {
     // ready to save under her name and match a new ring against it.
 
     private fun measureLink(name: String, diameterMm: Double): String {
+        // https link so Telegram/WhatsApp make it tappable. The
+        // GitHub Pages page (docs/measure.html) forwards to
+        // ringsizer://measure?... and shows the measurement plus
+        // the manual code when the app is not installed. The app
+        // also claims this https URL directly in the manifest.
         val builder = Uri.Builder()
-            .scheme("ringsizer").authority("measure")
+            .scheme("https").authority("ahmadeyad4.github.io")
+            .appendPath("ring-sizer").appendPath("measure.html")
             .appendQueryParameter("d", fmt(diameterMm))
+            // Exact sizes ride along so the web page shows the same
+            // numbers as the message (rounding d alone can shift EU).
+            .appendQueryParameter(
+                "us", RingSizes.formatUs(RingSizes.usNearestHalf(diameterMm))
+            )
+            .appendQueryParameter("eu", RingSizes.euIso(diameterMm).toString())
         if (name.isNotBlank()) builder.appendQueryParameter("name", name)
         return builder.build().toString()
     }
@@ -580,7 +592,11 @@ class MainActivity : Activity() {
 
     private fun handleMeasureIntent(intent: Intent?) {
         val data = intent?.data ?: return
-        if (data.scheme != "ringsizer" || data.host != "measure") return
+        val fromScheme = data.scheme == "ringsizer" && data.host == "measure"
+        val fromHttps = data.scheme == "https" &&
+            data.host == "ahmadeyad4.github.io" &&
+            data.path == "/ring-sizer/measure.html"
+        if (!fromScheme && !fromHttps) return
         val d = data.getQueryParameter("d")?.toDoubleOrNull() ?: return
         if (d in RingView.MIN_MM..RingView.MAX_MM) {
             applyReceivedMeasure(d, data.getQueryParameter("name"))
